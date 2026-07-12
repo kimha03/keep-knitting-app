@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Image as ImageIcon, Grid, PenTool, Upload, Type, Palette } from 'lucide-react';
+import { Image as ImageIcon, PenTool, Upload, Type, Palette } from 'lucide-react';
 
 // 테마 타입 정의 (TypeScript 규칙)
 type ThemeType = {
@@ -274,7 +274,7 @@ const PatternReader = ({ theme }: { theme: ThemeType }) => {
 
 // --- Tab 2: Pattern Maker (도안 메이커 & 콧수 자동 계산) ---
 const PatternMaker = ({ theme }: { theme: ThemeType }) => {
-  const [gridSize, setGridSize] = useState({ width: 15, height: 15 });
+  const [gridSize] = useState({ width: 15, height: 15 });
   const [grid, setGrid] = useState<string[][]>([]);
   const [selectedColor, setSelectedColor] = useState<string>('#1e3a8a');
   const [isDrawing, setIsDrawing] = useState<boolean>(false);
