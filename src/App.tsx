@@ -1,7 +1,12 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Image as ImageIcon, Grid, PenTool, Upload, ChevronRight, ChevronLeft, Type, Download, Palette } from 'lucide-react';
+import { Image as ImageIcon, Grid, PenTool, Upload, Type, Palette } from 'lucide-react';
 
-const THEMES = {
+// 테마 타입 정의 (TypeScript 규칙)
+type ThemeType = {
+  name: string; text: string; bg: string; bgBorder: string; icon: string; outline: string; activeText: string; activeBorder: string; darkText: string; accent: string; appBg: string;
+};
+
+const THEMES: Record<string, ThemeType> = {
   indigo: { name: '인디고', text: 'text-indigo-600', bg: 'bg-indigo-50', bgBorder: 'border-indigo-100', icon: 'text-indigo-500', outline: 'outline-indigo-500', activeText: 'text-indigo-700', activeBorder: 'border-indigo-600', darkText: 'text-indigo-900', accent: 'accent-indigo-600', appBg: 'bg-indigo-50/50' },
   rose: { name: '로즈', text: 'text-rose-600', bg: 'bg-rose-50', bgBorder: 'border-rose-100', icon: 'text-rose-500', outline: 'outline-rose-500', activeText: 'text-rose-700', activeBorder: 'border-rose-600', darkText: 'text-rose-900', accent: 'accent-rose-600', appBg: 'bg-rose-50/50' },
   teal: { name: '민트', text: 'text-teal-600', bg: 'bg-teal-50', bgBorder: 'border-teal-100', icon: 'text-teal-500', outline: 'outline-teal-500', activeText: 'text-teal-700', activeBorder: 'border-teal-600', darkText: 'text-teal-900', accent: 'accent-teal-600', appBg: 'bg-teal-50/50' },
@@ -12,8 +17,8 @@ const THEMES = {
 };
 
 const KnitHelperApp = () => {
-  const [activeTab, setActiveTab] = useState('reader');
-  const [currentTheme, setCurrentTheme] = useState('indigo');
+  const [activeTab, setActiveTab] = useState<string>('reader');
+  const [currentTheme, setCurrentTheme] = useState<string>('indigo');
 
   const theme = THEMES[currentTheme];
 
@@ -64,59 +69,58 @@ const KnitHelperApp = () => {
 };
 
 // --- Tab 1: Pattern Reader (도안 트래커) ---
-const PatternReader = ({ theme }) => {
-  const [image, setImage] = useState(null);
-  const [currentRowIndex, setCurrentRowIndex] = useState(0);
-  const [gridCols, setGridCols] = useState(43); // 업로드된 이미지 기준 대략적인 가로 칸 수
-  const [gridRows, setGridRows] = useState(115); // 업로드된 이미지 기준 대략적인 세로 단 수
-  const [rowInstructions, setRowInstructions] = useState([]);
-  const canvasRef = useRef(null);
-  const containerRef = useRef(null);
+const PatternReader = ({ theme }: { theme: ThemeType }) => {
+  const [image, setImage] = useState<HTMLImageElement | null>(null);
+  const [currentRowIndex, setCurrentRowIndex] = useState<number>(0);
+  const [gridCols, setGridCols] = useState<number>(43);
+  const [gridRows, setGridRows] = useState<number>(115);
+  const [rowInstructions, setRowInstructions] = useState<Array<{colorHex: string; count: number}>>([]);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
 
-  const handleImageUpload = (e) => {
-    const file = e.target.files[0];
+  const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
     if (file) {
       const reader = new FileReader();
       reader.onload = (event) => {
         const img = new Image();
         img.onload = () => {
           setImage(img);
-          setCurrentRowIndex(Math.floor(115 / 2)); // 임시 중간값
+          setCurrentRowIndex(Math.floor(115 / 2));
         };
-        img.src = event.target.result;
+        if (event.target && typeof event.target.result === 'string') {
+          img.src = event.target.result;
+        }
       };
       reader.readAsDataURL(file);
     }
   };
 
-  // 색상 거리 계산 (비슷한 색상 묶기)
-  const colorDistance = (c1, c2) => {
+  const colorDistance = (c1: {r: number, g: number, b: number}, c2: {r: number, g: number, b: number}) => {
     return Math.sqrt(Math.pow(c2.r - c1.r, 2) + Math.pow(c2.g - c1.g, 2) + Math.pow(c2.b - c1.b, 2));
   };
 
-  const rgbToHex = (r, g, b) => '#' + [r, g, b].map(x => x.toString(16).padStart(2, '0')).join('');
+  const rgbToHex = (r: number, g: number, b: number) => '#' + [r, g, b].map(x => x.toString(16).padStart(2, '0')).join('');
 
-  // 현재 선택된 줄의 색상과 칸 수 분석
-  const analyzeRow = (rowIndex, canvas, ctx) => {
+  const analyzeRow = (rowIndex: number, canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D) => {
     if (!canvas || !ctx || gridCols <= 0 || gridRows <= 0) return;
 
     const cellWidth = canvas.width / gridCols;
     const cellHeight = canvas.height / gridRows;
     const yCenter = (rowIndex * cellHeight) + (cellHeight / 2);
 
-    const colors = [];
+    const colors: Array<{r: number, g: number, b: number}> = [];
     for (let c = 0; c < gridCols; c++) {
       const xCenter = (c * cellWidth) + (cellWidth / 2);
-      // 각 칸의 중앙 픽셀 색상을 가져옴
       const pixel = ctx.getImageData(xCenter, yCenter, 1, 1).data;
       colors.push({ r: pixel[0], g: pixel[1], b: pixel[2] });
     }
 
-    const instructions = [];
+    const instructions: Array<{colorHex: string; count: number}> = [];
     if (colors.length > 0) {
       let currentColor = colors[0];
       let count = 1;
-      const TOLERANCE = 100; // 💡 색상 인식 오차 허용치를 대폭 높임 (기존 40 -> 100). 비슷한 색은 모두 같은 색으로 취급합니다.
+      const TOLERANCE = 100;
 
       for (let i = 1; i < colors.length; i++) {
         if (colorDistance(currentColor, colors[i]) < TOLERANCE) {
@@ -141,25 +145,21 @@ const PatternReader = ({ theme }) => {
   useEffect(() => {
     if (image && canvasRef.current && containerRef.current) {
       const canvas = canvasRef.current;
-      // willReadFrequently 속성을 추가하여 getImageData 성능 최적화
       const ctx = canvas.getContext('2d', { willReadFrequently: true });
       const containerWidth = containerRef.current.clientWidth;
       
+      if (!ctx) return;
+
       const scale = containerWidth / image.width;
       canvas.width = image.width * scale;
       canvas.height = image.height * scale;
 
-      // 1. 원본 이미지 렌더링
       ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
-
-      // 2. 격자 그려지기 전 순수 이미지 상태에서 색상 분석 실행
       analyzeRow(currentRowIndex, canvas, ctx);
 
-      // 3. 이미지 위에 사용자 설정 모눈(격자) 그리기
-      ctx.strokeStyle = 'rgba(255, 0, 0, 0.4)'; // 💡 격자가 잘 보이도록 반투명 빨간색으로 변경
-      ctx.lineWidth = 1; // 💡 선 굵기를 0.5에서 1로 두껍게 변경
+      ctx.strokeStyle = 'rgba(255, 0, 0, 0.4)';
+      ctx.lineWidth = 1;
 
-      // 수정된 부분: 격자를 그리기 전 cellWidth와 cellHeight를 다시 정의합니다.
       const cellWidth = canvas.width / gridCols;
       const cellHeight = canvas.height / gridRows;
 
@@ -170,7 +170,6 @@ const PatternReader = ({ theme }) => {
         ctx.beginPath(); ctx.moveTo(0, r * cellHeight); ctx.lineTo(canvas.width, r * cellHeight); ctx.stroke();
       }
 
-      // 4. 선택된 줄 하이라이트
       const highlightY = currentRowIndex * cellHeight;
       ctx.fillStyle = 'rgba(255, 255, 0, 0.3)';
       ctx.fillRect(0, highlightY, canvas.width, cellHeight);
@@ -181,7 +180,7 @@ const PatternReader = ({ theme }) => {
     }
   }, [image, currentRowIndex, gridCols, gridRows]);
 
-  const handleCanvasClick = (e) => {
+  const handleCanvasClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
     if (!canvasRef.current || gridRows <= 0) return;
     const rect = canvasRef.current.getBoundingClientRect();
     const y = e.clientY - rect.top;
@@ -210,8 +209,6 @@ const PatternReader = ({ theme }) => {
         </div>
       ) : (
         <div className="flex flex-col gap-4">
-          
-          {/* 설정 및 초기화 컨트롤 */}
           <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center bg-gray-50 p-4 rounded-lg border border-gray-200 gap-4">
             <div className="flex flex-wrap items-center gap-4">
               <div className="flex items-center gap-2">
@@ -237,7 +234,6 @@ const PatternReader = ({ theme }) => {
             💡 팁: 이미지에 겹쳐진 선(격자)이 원래 사진의 모눈과 일치하도록 숫자를 조금씩 조절해주세요! 그래야 정확히 세어줍니다.
           </div>
 
-          {/* 캔버스 영역 */}
           <div ref={containerRef} className="w-full overflow-x-auto rounded-lg border border-gray-300 bg-gray-100 cursor-crosshair">
             <canvas 
               ref={canvasRef} 
@@ -246,7 +242,6 @@ const PatternReader = ({ theme }) => {
             />
           </div>
 
-          {/* 분석 결과 패널 */}
           <div className={`${theme.bg} border ${theme.bgBorder} rounded-lg p-4 mt-2 shadow-sm`}>
             <h3 className={`font-bold ${theme.darkText} mb-3 flex items-center gap-2`}>
               <Type size={18} />
@@ -278,30 +273,27 @@ const PatternReader = ({ theme }) => {
 };
 
 // --- Tab 2: Pattern Maker (도안 메이커 & 콧수 자동 계산) ---
-const PatternMaker = ({ theme }) => {
+const PatternMaker = ({ theme }: { theme: ThemeType }) => {
   const [gridSize, setGridSize] = useState({ width: 15, height: 15 });
-  const [grid, setGrid] = useState(Array(15).fill(Array(15).fill('white')));
-  const [selectedColor, setSelectedColor] = useState('#1e3a8a'); // Default Navy
-  const [isDrawing, setIsDrawing] = useState(false);
-  const [textInstructions, setTextInstructions] = useState([]);
+  const [grid, setGrid] = useState<string[][]>([]);
+  const [selectedColor, setSelectedColor] = useState<string>('#1e3a8a');
+  const [isDrawing, setIsDrawing] = useState<boolean>(false);
+  const [textInstructions, setTextInstructions] = useState<Array<{rowNum: number, steps: Array<{color: string, count: number}>}>>([]);
 
   const colors = ['#ffffff', '#1e3a8a', '#94a3b8', '#dc2626', '#16a34a', '#000000'];
 
-  // Initialize deep copy of grid
   useEffect(() => {
     const newGrid = Array(gridSize.height).fill(null).map(() => Array(gridSize.width).fill('#ffffff'));
     setGrid(newGrid);
   }, [gridSize]);
 
-  // Generate text instructions based on grid colors
   useEffect(() => {
     if (!grid || grid.length === 0) return;
     
-    const instructions = [];
-    // Reading from bottom row to top (standard for knitting/crochet)
+    const instructions: Array<{rowNum: number, steps: Array<{color: string, count: number}>}> = [];
     for (let r = grid.length - 1; r >= 0; r--) {
       const row = grid[r];
-      let rowInst = [];
+      let rowInst: Array<{color: string, count: number}> = [];
       let currentColor = row[0];
       let count = 0;
 
@@ -320,7 +312,7 @@ const PatternMaker = ({ theme }) => {
     setTextInstructions(instructions);
   }, [grid]);
 
-  const updateCell = (r, c) => {
+  const updateCell = (r: number, c: number) => {
     const newGrid = grid.map((row, rowIndex) => 
       rowIndex === r ? row.map((col, colIndex) => colIndex === c ? selectedColor : col) : row
     );
@@ -329,11 +321,9 @@ const PatternMaker = ({ theme }) => {
 
   return (
     <div className="grid md:grid-cols-2 gap-6">
-      {/* Drawing Area */}
       <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
         <h2 className="text-xl font-bold text-gray-800 mb-4">도안 그리기</h2>
         
-        {/* Color Palette */}
         <div className="flex gap-2 mb-6">
           {colors.map(color => (
             <button
@@ -353,7 +343,6 @@ const PatternMaker = ({ theme }) => {
           />
         </div>
 
-        {/* Grid Container */}
         <div 
           className="border border-gray-300 select-none touch-none inline-block max-w-full overflow-auto bg-gray-50"
           onMouseLeave={() => setIsDrawing(false)}
@@ -375,7 +364,6 @@ const PatternMaker = ({ theme }) => {
         </div>
       </div>
 
-      {/* Output Instructions */}
       <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6 flex flex-col max-h-[600px]">
         <h2 className="text-xl font-bold text-gray-800 mb-2 flex items-center gap-2">
           <Type className={`w-5 h-5 ${theme.icon}`} />
@@ -388,7 +376,6 @@ const PatternMaker = ({ theme }) => {
             <div key={inst.rowNum} className="p-3 bg-gray-50 rounded-lg border border-gray-100 flex flex-wrap items-center gap-2 text-sm">
               <span className="font-bold text-gray-700 w-12">{inst.rowNum}단:</span>
               {inst.steps.map((step, idx) => {
-                // Ignore purely white rows if desired, but here we show all for clarity
                 if (step.color === '#ffffff' && inst.steps.length === 1) return <span key={idx} className="text-gray-400">공백 (안 뜸)</span>;
                 return (
                   <span key={idx} className="flex items-center gap-1 bg-white px-2 py-1 rounded shadow-sm border border-gray-200">
@@ -406,16 +393,20 @@ const PatternMaker = ({ theme }) => {
 };
 
 // --- Tab 3: Photo Converter (사진을 모눈 도안으로) ---
-const PhotoConverter = ({ theme }) => {
-  const [imageSrc, setImageSrc] = useState(null);
-  const [resolution, setResolution] = useState(30); // number of pixels wide
-  const canvasRef = useRef(null);
+const PhotoConverter = ({ theme }: { theme: ThemeType }) => {
+  const [imageSrc, setImageSrc] = useState<string | null>(null);
+  const [resolution, setResolution] = useState<number>(30);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
 
-  const handleImageUpload = (e) => {
-    const file = e.target.files[0];
+  const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
     if (file) {
       const reader = new FileReader();
-      reader.onload = (event) => setImageSrc(event.target.result);
+      reader.onload = (event) => {
+        if (event.target && typeof event.target.result === 'string') {
+          setImageSrc(event.target.result);
+        }
+      };
       reader.readAsDataURL(file);
     }
   };
@@ -426,27 +417,27 @@ const PhotoConverter = ({ theme }) => {
       const ctx = canvas.getContext('2d');
       const img = new Image();
       
+      if (!ctx) return;
+
       img.onload = () => {
-        // Pixelation logic
         const aspect = img.height / img.width;
         const width = resolution;
         const height = Math.round(resolution * aspect);
         
-        // Create an offscreen canvas to scale down
         const offCanvas = document.createElement('canvas');
         offCanvas.width = width;
         offCanvas.height = height;
         const offCtx = offCanvas.getContext('2d');
+        if (!offCtx) return;
+
         offCtx.drawImage(img, 0, 0, width, height);
 
-        // Scale back up on visible canvas without smoothing to create pixel art effect
-        canvas.width = 400; // Fixed display width
+        canvas.width = 400;
         canvas.height = 400 * aspect;
         
-        ctx.imageSmoothingEnabled = false; // The magic for pixel art
+        ctx.imageSmoothingEnabled = false;
         ctx.drawImage(offCanvas, 0, 0, width, height, 0, 0, canvas.width, canvas.height);
 
-        // Draw Grid Lines over the pixelated image
         ctx.strokeStyle = 'rgba(0,0,0,0.2)';
         ctx.lineWidth = 1;
         const cellWidth = canvas.width / width;
@@ -504,7 +495,7 @@ const PhotoConverter = ({ theme }) => {
 };
 
 // UI Helper Component
-const TabButton = ({ active, onClick, icon, text, theme }) => (
+const TabButton = ({ active, onClick, icon, text, theme }: { active: boolean; onClick: () => void; icon: React.ReactNode; text: string; theme: ThemeType }) => (
   <button
     onClick={onClick}
     className={`flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg transition-colors
